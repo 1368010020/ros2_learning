@@ -55,6 +55,7 @@
 				"ms-python.autopep8",
 				"ms-python.python",
 				"ms-vscode.cpptools",
+				"ms-iot.vscode-ros",
 				"Ranch-Hand-Robotics.rde-pack",
 				"redhat.vscode-yaml",
 				"streetsidesoftware.code-spell-checker",

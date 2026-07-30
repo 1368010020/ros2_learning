@@ -106,6 +106,26 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
    * `test.sh` The test commands for your code.
 5. Develop!
 
+## ROS2 学习示例
+
+本工作区已经添加了一个简单的 ROS2 C++ 学习包 `ros2_learning_cpp`，包含：
+
+* `publisher_member_function`：每秒向 `topic` 发布 `std_msgs/String` 消息
+* `subscriber_member_function`：订阅 `topic` 并打印接收到的消息
+* `launch/learning_launch.py`：同时运行发布者和订阅者节点
+
+运行示例：
+
+```bash
+./setup.sh
+./build.sh
+source install/setup.bash
+ros2 run ros2_learning_cpp publisher_member_function
+ros2 run ros2_learning_cpp subscriber_member_function
+# 或者使用 launch
+ros2 launch ros2_learning_cpp learning_launch.py
+```
+
 ## FAQ
 
 ### XAuthority
