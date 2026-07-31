@@ -11,19 +11,23 @@ source install/setup.bash
 type="$1"
 case "$type" in
   pubsub)
-    ros2 launch ros2_learning_cpp learning_launch.py
+    ros2 launch ros2_learning_bringup learning_launch.py
     ;;
   service)
-    ros2 launch ros2_learning_cpp service_launch.py
+    ros2 launch ros2_learning_bringup service_launch.py
     ;;
   robot_arm)
-    ros2 launch ros2_learning_cpp robot_arm_launch.py
+    ros2 launch ros2_learning_bringup robot_arm_launch.py
+    ;;
+  robot_arm_monitor)
+    ros2 launch ros2_learning_bringup robot_arm_monitor_launch.py
     ;;
   *)
-    echo "Usage: $0 {pubsub|service|robot_arm}"
-    echo "  pubsub    - start the publisher and subscriber demo"
-    echo "  service   - start the AddTwoInts service demo"
-    echo "  robot_arm - start the simulated robot arm status demo"
+    echo "Usage: $0 {pubsub|service|robot_arm|robot_arm_monitor}"
+    echo "  pubsub             - start the publisher and subscriber demo"
+    echo "  service            - start the AddTwoInts service demo"
+    echo "  robot_arm          - start the simulated robot arm status demo"
+    echo "  robot_arm_monitor  - start the robot arm demo with the monitor node"
     exit 1
     ;;
  esac

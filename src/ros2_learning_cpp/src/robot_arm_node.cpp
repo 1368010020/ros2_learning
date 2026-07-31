@@ -4,10 +4,13 @@
 #include <string>
 
 #include "rclcpp/rclcpp.hpp"
-#include "std_msgs/msg/string.hpp"
+#include "ros2_learning_interfaces/msg/arm_status.hpp"
+#include "ros2_learning_interfaces/msg/arm_warning.hpp"
 #include "example_interfaces/srv/set_bool.hpp"
 
 using namespace std::chrono_literals;
+using ros2_learning_interfaces::msg::ArmStatus;
+using ros2_learning_interfaces::msg::ArmWarning;
 
 class RobotArmNode : public rclcpp::Node
 {
@@ -18,8 +21,8 @@ public:
     this->declare_parameter<std::string>("arm_name", "arm1");
     this->get_parameter("arm_name", arm_name_);
 
-    status_pub_ = this->create_publisher<std_msgs::msg::String>("/arm_status", 10);
-    warning_pub_ = this->create_publisher<std_msgs::msg::String>("/warning", 10);
+    status_pub_ = this->create_publisher<ArmStatus>("/arm_status", 10);
+    warning_pub_ = this->create_publisher<ArmWarning>("/warning", 10);
     stop_service_ = this->create_service<example_interfaces::srv::SetBool>(
       arm_name_ + "/emergency_stop",
       std::bind(&RobotArmNode::handle_stop_request, this, std::placeholders::_1, std::placeholders::_2));
@@ -31,13 +34,14 @@ public:
 private:
   void publish_status()
   {
-    std_msgs::msg::String msg;
-    if (stopped_) {
-      msg.data = arm_name_ + ": EMERGENCY STOPPED";
-    } else {
-      int position = (count_ * 5) % 100;
-      msg.data = arm_name_ + ": position=" + std::to_string(position) + ", load=" + std::to_string(10 + (count_ % 5));
-      if (position > 80 || position < 10) {
+    ArmStatus msg;
+    msg.arm_name = arm_name_;
+    msg.stopped = stopped_;
+
+    if (!stopped_) {
+      msg.position = static_cast<int32_t>((count_ * 5) % 100);
+      msg.load = static_cast<int32_t>(10 + (count_ % 5));
+      if (msg.position > 80 || msg.position < 10) {
         publish_warning("low_margin");
       }
     }
@@ -48,8 +52,10 @@ private:
 
   void publish_warning(const std::string & condition)
   {
-    std_msgs::msg::String warning;
-    warning.data = arm_name_ + ": warning=" + condition + ", count=" + std::to_string(count_);
+    ArmWarning warning;
+    warning.arm_name = arm_name_;
+    warning.warning_type = condition;
+    warning.count = static_cast<int32_t>(count_);
     warning_pub_->publish(warning);
   }
 
@@ -65,8 +71,8 @@ private:
     }
   }
 
-  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr status_pub_;
-  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr warning_pub_;
+  rclcpp::Publisher<ArmStatus>::SharedPtr status_pub_;
+  rclcpp::Publisher<ArmWarning>::SharedPtr warning_pub_;
   rclcpp::Service<example_interfaces::srv::SetBool>::SharedPtr stop_service_;
   rclcpp::TimerBase::SharedPtr timer_;
   std::string arm_name_;

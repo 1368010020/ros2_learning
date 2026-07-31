@@ -1,7 +1,11 @@
 #include <memory>
 
 #include "rclcpp/rclcpp.hpp"
-#include "std_msgs/msg/string.hpp"
+#include "ros2_learning_interfaces/msg/arm_status.hpp"
+#include "ros2_learning_interfaces/msg/arm_warning.hpp"
+
+using ros2_learning_interfaces::msg::ArmStatus;
+using ros2_learning_interfaces::msg::ArmWarning;
 
 class RobotArmMonitor : public rclcpp::Node
 {
@@ -9,12 +13,12 @@ public:
   RobotArmMonitor()
   : Node("robot_arm_monitor")
   {
-    status_subscription_ = this->create_subscription<std_msgs::msg::String>(
+    status_subscription_ = this->create_subscription<ArmStatus>(
       "/arm_status",
       10,
       std::bind(&RobotArmMonitor::status_callback, this, std::placeholders::_1));
 
-    warning_subscription_ = this->create_subscription<std_msgs::msg::String>(
+    warning_subscription_ = this->create_subscription<ArmWarning>(
       "/warning",
       10,
       std::bind(&RobotArmMonitor::warning_callback, this, std::placeholders::_1));
@@ -23,18 +27,26 @@ public:
   }
 
 private:
-  void status_callback(const std_msgs::msg::String::SharedPtr msg)
+  void status_callback(const ArmStatus::SharedPtr msg)
   {
-    RCLCPP_INFO(this->get_logger(), "ARM STATUS: %s", msg->data.c_str());
+    if (msg->stopped) {
+      RCLCPP_INFO(this->get_logger(), "ARM STATUS: %s: EMERGENCY STOPPED", msg->arm_name.c_str());
+    } else {
+      RCLCPP_INFO(
+        this->get_logger(), "ARM STATUS: %s: position=%d, load=%d",
+        msg->arm_name.c_str(), msg->position, msg->load);
+    }
   }
 
-  void warning_callback(const std_msgs::msg::String::SharedPtr msg)
+  void warning_callback(const ArmWarning::SharedPtr msg)
   {
-    RCLCPP_WARN(this->get_logger(), "ARM WARNING: %s", msg->data.c_str());
+    RCLCPP_WARN(
+      this->get_logger(), "ARM WARNING: %s: warning=%s, count=%d",
+      msg->arm_name.c_str(), msg->warning_type.c_str(), msg->count);
   }
 
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr status_subscription_;
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr warning_subscription_;
+  rclcpp::Subscription<ArmStatus>::SharedPtr status_subscription_;
+  rclcpp::Subscription<ArmWarning>::SharedPtr warning_subscription_;
 };
 
 int main(int argc, char * argv[])

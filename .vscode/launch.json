@@ -45,11 +45,11 @@
       ]
     },
     {
-      "name": "ROS: Launch ros2_learning_cpp learning_launch.py",
+      "name": "ROS: Launch ros2_learning_bringup learning_launch.py",
       "type": "ros2",
       "request": "launch",
       "preLaunchTask": "build",
-      "target": "${workspaceFolder}/install/share/ros2_learning_cpp/launch/learning_launch.py"
+      "target": "${workspaceFolder}/install/share/ros2_learning_bringup/launch/learning_launch.py"
     }
   ]
 }

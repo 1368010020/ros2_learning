@@ -37,7 +37,7 @@ ros2 run ros2_learning_cpp subscriber_member_function
 
 ```bash
 source install/setup.bash
-ros2 launch ros2_learning_cpp service_launch.py
+ros2 launch ros2_learning_bringup service_launch.py
 ```
 
 - 运行机器人臂状态与紧急停止服务示例：
@@ -51,7 +51,7 @@ ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1
 
 ```bash
 source install/setup.bash
-ros2 launch ros2_learning_cpp robot_arm_launch.py
+ros2 launch ros2_learning_bringup robot_arm_launch.py
 ```
 
 查看机器人臂状态和告警：
@@ -79,14 +79,14 @@ ros2 service call /arm1/emergency_stop example_interfaces/srv/SetBool "{data: tr
 
 ```bash
 source install/setup.bash
-ros2 launch ros2_learning_cpp robot_arm_launch.py
+ros2 launch ros2_learning_bringup robot_arm_launch.py
 ```
 
 机器人臂实时监控示例：
 
 ```bash
 source install/setup.bash
-ros2 launch ros2_learning_cpp robot_arm_monitor_launch.py
+ros2 launch ros2_learning_bringup robot_arm_monitor_launch.py
 ```
 
 如果想单独运行一个机器人臂节点：

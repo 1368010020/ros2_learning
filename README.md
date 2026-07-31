@@ -108,17 +108,23 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
 
 ## ROS2 学习示例
 
-本工作区已经添加了一个简单的 ROS2 C++ 学习包 `ros2_learning_cpp`，包含：
+本工作区已经拆分成三个 ROS2 包，模拟真实工程中常见的分包方式：
 
-* `publisher_member_function`：每秒向 `topic` 发布 `std_msgs/String` 消息
-* `subscriber_member_function`：订阅 `topic` 并打印接收到的消息
-* `service_server`：实现一个 `AddTwoInts` 服务
-* `service_client`：周期性调用 `AddTwoInts` 服务并打印结果
-* `robot_arm_node`：模拟双臂机器人状态发布与紧急停止服务
-* `launch/learning_launch.py`：同时运行发布者和订阅者节点
-* `launch/service_launch.py`：同时运行服务端和客户端节点
-* `launch/robot_arm_launch.py`：同时启动两个机器人臂节点，演示状态话题与服务接口
-* `launch/robot_arm_monitor_launch.py`：启动两个机器人臂节点并运行真实监控订阅节点
+* `ros2_learning_interfaces`：自定义消息定义
+  * `ArmStatus.msg`：机器人臂位置/负载/停止状态
+  * `ArmWarning.msg`：机器人臂告警类型与计数
+* `ros2_learning_cpp`：节点实现
+  * `publisher_member_function`：每秒向 `topic` 发布 `std_msgs/String` 消息
+  * `subscriber_member_function`：订阅 `topic` 并打印接收到的消息
+  * `service_server`：实现一个 `AddTwoInts` 服务
+  * `service_client`：周期性调用 `AddTwoInts` 服务并打印结果
+  * `robot_arm_node`：模拟双臂机器人状态发布（`ArmStatus`/`ArmWarning`）与紧急停止服务
+  * `robot_arm_monitor`：订阅 `ArmStatus`/`ArmWarning` 并打印实时日志
+* `ros2_learning_bringup`：launch 文件集合
+  * `launch/learning_launch.py`：同时运行发布者和订阅者节点
+  * `launch/service_launch.py`：同时运行服务端和客户端节点
+  * `launch/robot_arm_launch.py`：同时启动两个机器人臂节点，演示状态话题与服务接口
+  * `launch/robot_arm_monitor_launch.py`：启动两个机器人臂节点并运行真实监控订阅节点
 
 运行示例：
 
@@ -129,14 +135,14 @@ source install/setup.bash
 ros2 run ros2_learning_cpp publisher_member_function
 ros2 run ros2_learning_cpp subscriber_member_function
 # 或者使用 launch
-ros2 launch ros2_learning_cpp learning_launch.py
+ros2 launch ros2_learning_bringup learning_launch.py
 ```
 
 服务示例：
 
 ```bash
 source install/setup.bash
-ros2 launch ros2_learning_cpp service_launch.py
+ros2 launch ros2_learning_bringup service_launch.py
 ```
 
 机器人臂示例：
@@ -150,7 +156,7 @@ ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1
 
 ```bash
 source install/setup.bash
-ros2 launch ros2_learning_cpp robot_arm_launch.py
+ros2 launch ros2_learning_bringup robot_arm_launch.py
 ```
 
 在机器人臂示例中，你可以查看状态和告警：
