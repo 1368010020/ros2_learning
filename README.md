@@ -118,6 +118,7 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
 * `launch/learning_launch.py`：同时运行发布者和订阅者节点
 * `launch/service_launch.py`：同时运行服务端和客户端节点
 * `launch/robot_arm_launch.py`：同时启动两个机器人臂节点，演示状态话题与服务接口
+* `launch/robot_arm_monitor_launch.py`：启动两个机器人臂节点并运行真实监控订阅节点
 
 运行示例：
 

@@ -82,6 +82,13 @@ source install/setup.bash
 ros2 launch ros2_learning_cpp robot_arm_launch.py
 ```
 
+机器人臂实时监控示例：
+
+```bash
+source install/setup.bash
+ros2 launch ros2_learning_cpp robot_arm_monitor_launch.py
+```
+
 如果想单独运行一个机器人臂节点：
 
 ```bash
