@@ -114,8 +114,10 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
 * `subscriber_member_function`：订阅 `topic` 并打印接收到的消息
 * `service_server`：实现一个 `AddTwoInts` 服务
 * `service_client`：周期性调用 `AddTwoInts` 服务并打印结果
+* `robot_arm_node`：模拟双臂机器人状态发布与紧急停止服务
 * `launch/learning_launch.py`：同时运行发布者和订阅者节点
 * `launch/service_launch.py`：同时运行服务端和客户端节点
+* `launch/robot_arm_launch.py`：同时启动两个机器人臂节点，演示状态话题与服务接口
 
 运行示例：
 
@@ -136,11 +138,39 @@ source install/setup.bash
 ros2 launch ros2_learning_cpp service_launch.py
 ```
 
+机器人臂示例：
+
+```bash
+source install/setup.bash
+ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1
+```
+
+或者同时启动两个机器人臂节点：
+
+```bash
+source install/setup.bash
+ros2 launch ros2_learning_cpp robot_arm_launch.py
+```
+
+在机器人臂示例中，你可以查看状态和告警：
+
+```bash
+ros2 topic echo /arm_status
+ros2 topic echo /warning
+```
+
+发送紧急停止请求：
+
+```bash
+ros2 service call /arm1/emergency_stop example_interfaces/srv/SetBool "{data: true}"
+```
+
 快速运行脚本：
 
 ```bash
 ./run_demo.sh pubsub
 ./run_demo.sh service
+./run_demo.sh robot_arm
 ```
 
 ## FAQ

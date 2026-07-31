@@ -16,10 +16,14 @@ case "$type" in
   service)
     ros2 launch ros2_learning_cpp service_launch.py
     ;;
+  robot_arm)
+    ros2 launch ros2_learning_cpp robot_arm_launch.py
+    ;;
   *)
-    echo "Usage: $0 {pubsub|service}"
-    echo "  pubsub  - start the publisher and subscriber demo"
-    echo "  service - start the AddTwoInts service demo"
+    echo "Usage: $0 {pubsub|service|robot_arm}"
+    echo "  pubsub    - start the publisher and subscriber demo"
+    echo "  service   - start the AddTwoInts service demo"
+    echo "  robot_arm - start the simulated robot arm status demo"
     exit 1
     ;;
  esac

@@ -18,11 +18,15 @@ ament_target_dependencies(service_server rclcpp example_interfaces)
 add_executable(service_client src/service_client.cpp)
 ament_target_dependencies(service_client rclcpp example_interfaces)
 
+add_executable(robot_arm_node src/robot_arm_node.cpp)
+ament_target_dependencies(robot_arm_node rclcpp std_msgs example_interfaces)
+
 install(TARGETS
   publisher_member_function
   subscriber_member_function
   service_server
   service_client
+  robot_arm_node
   DESTINATION lib/${PROJECT_NAME}
 )
 install(DIRECTORY launch

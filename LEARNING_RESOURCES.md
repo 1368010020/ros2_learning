@@ -40,11 +40,31 @@ source install/setup.bash
 ros2 launch ros2_learning_cpp service_launch.py
 ```
 
-或使用 launch 文件（如果需要同时启动）：
+- 运行机器人臂状态与紧急停止服务示例：
 
 ```bash
 source install/setup.bash
-ros2 launch ros2_learning_cpp learning_launch.py
+ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1
+```
+
+或使用 launch 文件（如果需要同时启动两个机器人臂节点）：
+
+```bash
+source install/setup.bash
+ros2 launch ros2_learning_cpp robot_arm_launch.py
+```
+
+查看机器人臂状态和告警：
+
+```bash
+ros2 topic echo /arm_status
+ros2 topic echo /warning
+```
+
+调用紧急停止服务：
+
+```bash
+ros2 service call /arm1/emergency_stop example_interfaces/srv/SetBool "{data: true}"
 ```
 
 快速运行脚本：
@@ -52,6 +72,21 @@ ros2 launch ros2_learning_cpp learning_launch.py
 ```bash
 ./run_demo.sh pubsub
 ./run_demo.sh service
+./run_demo.sh robot_arm
+```
+
+机器人臂示例：
+
+```bash
+source install/setup.bash
+ros2 launch ros2_learning_cpp robot_arm_launch.py
+```
+
+如果想单独运行一个机器人臂节点：
+
+```bash
+source install/setup.bash
+ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1
 ```
 
 ## 推荐学习资料
