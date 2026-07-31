@@ -33,11 +33,25 @@ source install/setup.bash
 ros2 run ros2_learning_cpp subscriber_member_function
 ```
 
+- 运行服务端/客户端示例：
+
+```bash
+source install/setup.bash
+ros2 launch ros2_learning_cpp service_launch.py
+```
+
 或使用 launch 文件（如果需要同时启动）：
 
 ```bash
 source install/setup.bash
 ros2 launch ros2_learning_cpp learning_launch.py
+```
+
+快速运行脚本：
+
+```bash
+./run_demo.sh pubsub
+./run_demo.sh service
 ```
 
 ## 推荐学习资料

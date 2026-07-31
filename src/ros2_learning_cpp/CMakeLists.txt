@@ -4,6 +4,7 @@ project(ros2_learning_cpp)
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(example_interfaces REQUIRED)
 
 add_executable(publisher_member_function src/publisher_member_function.cpp)
 ament_target_dependencies(publisher_member_function rclcpp std_msgs)
@@ -11,12 +12,19 @@ ament_target_dependencies(publisher_member_function rclcpp std_msgs)
 add_executable(subscriber_member_function src/subscriber_member_function.cpp)
 ament_target_dependencies(subscriber_member_function rclcpp std_msgs)
 
+add_executable(service_server src/service_server.cpp)
+ament_target_dependencies(service_server rclcpp example_interfaces)
+
+add_executable(service_client src/service_client.cpp)
+ament_target_dependencies(service_client rclcpp example_interfaces)
+
 install(TARGETS
   publisher_member_function
   subscriber_member_function
+  service_server
+  service_client
   DESTINATION lib/${PROJECT_NAME}
 )
-
 install(DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}
 )

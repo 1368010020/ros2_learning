@@ -112,7 +112,10 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
 
 * `publisher_member_function`：每秒向 `topic` 发布 `std_msgs/String` 消息
 * `subscriber_member_function`：订阅 `topic` 并打印接收到的消息
+* `service_server`：实现一个 `AddTwoInts` 服务
+* `service_client`：周期性调用 `AddTwoInts` 服务并打印结果
 * `launch/learning_launch.py`：同时运行发布者和订阅者节点
+* `launch/service_launch.py`：同时运行服务端和客户端节点
 
 运行示例：
 
@@ -124,6 +127,20 @@ ros2 run ros2_learning_cpp publisher_member_function
 ros2 run ros2_learning_cpp subscriber_member_function
 # 或者使用 launch
 ros2 launch ros2_learning_cpp learning_launch.py
+```
+
+服务示例：
+
+```bash
+source install/setup.bash
+ros2 launch ros2_learning_cpp service_launch.py
+```
+
+快速运行脚本：
+
+```bash
+./run_demo.sh pubsub
+./run_demo.sh service
 ```
 
 ## FAQ
