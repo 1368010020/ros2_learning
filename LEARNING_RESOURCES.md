@@ -40,14 +40,25 @@ source install/setup.bash
 ros2 launch ros2_learning_bringup service_launch.py
 ```
 
-- 运行机器人臂状态与紧急停止服务示例：
+- `robot_arm_node` 是一个**生命周期节点**（`rclcpp_lifecycle::LifecycleNode`），单独 `ros2 run` 启动后默认停在 `unconfigured` 状态，不会发布任何数据，需要手动驱动状态机：
 
 ```bash
 source install/setup.bash
-ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1
+ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1 -r __node:=robot_arm_1 &
+ros2 lifecycle set /robot_arm_1 configure
+ros2 lifecycle set /robot_arm_1 activate
+ros2 lifecycle get /robot_arm_1
 ```
 
-或使用 launch 文件（如果需要同时启动两个机器人臂节点）：
+也可以随时把它降级观察行为差异：
+
+```bash
+ros2 lifecycle set /robot_arm_1 deactivate   # 停止发布，但保留已创建的资源
+ros2 lifecycle set /robot_arm_1 activate     # 重新开始发布
+ros2 lifecycle set /robot_arm_1 cleanup      # 释放发布者/服务，回到 unconfigured
+```
+
+使用 launch 文件会自动完成 `configure → activate`（同时启动两个机器人臂节点，并从 `config/robot_arm_params.yaml` 加载各自的 `arm_name`/`publish_rate_hz` 参数）：
 
 ```bash
 source install/setup.bash
@@ -61,7 +72,14 @@ ros2 topic echo /arm_status
 ros2 topic echo /warning
 ```
 
-调用紧急停止服务：
+查看/修改运行时参数：
+
+```bash
+ros2 param get /robot_arm_2 publish_rate_hz
+ros2 param list /robot_arm_1
+```
+
+调用紧急停止服务（节点必须处于 `active` 状态，否则会返回 `success: false`）：
 
 ```bash
 ros2 service call /arm1/emergency_stop example_interfaces/srv/SetBool "{data: true}"

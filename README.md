@@ -118,13 +118,14 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
   * `subscriber_member_function`：订阅 `topic` 并打印接收到的消息
   * `service_server`：实现一个 `AddTwoInts` 服务
   * `service_client`：周期性调用 `AddTwoInts` 服务并打印结果
-  * `robot_arm_node`：模拟双臂机器人状态发布（`ArmStatus`/`ArmWarning`）与紧急停止服务
+  * `robot_arm_node`：生命周期节点（`rclcpp_lifecycle::LifecycleNode`），`configure`/`activate` 之间才发布 `ArmStatus`/`ArmWarning`，紧急停止服务在非 `active` 状态下会拒绝请求
   * `robot_arm_monitor`：订阅 `ArmStatus`/`ArmWarning` 并打印实时日志
-* `ros2_learning_bringup`：launch 文件集合
+* `ros2_learning_bringup`：launch 文件与参数配置
+  * `config/robot_arm_params.yaml`：按节点名配置 `arm_name`/`publish_rate_hz`
   * `launch/learning_launch.py`：同时运行发布者和订阅者节点
   * `launch/service_launch.py`：同时运行服务端和客户端节点
-  * `launch/robot_arm_launch.py`：同时启动两个机器人臂节点，演示状态话题与服务接口
-  * `launch/robot_arm_monitor_launch.py`：启动两个机器人臂节点并运行真实监控订阅节点
+  * `launch/robot_arm_launch.py`：启动两个机器人臂生命周期节点，并自动完成 `configure → activate`
+  * `launch/robot_arm_monitor_launch.py`：同上，另外启动监控订阅节点
 
 运行示例：
 
@@ -145,14 +146,16 @@ source install/setup.bash
 ros2 launch ros2_learning_bringup service_launch.py
 ```
 
-机器人臂示例：
+机器人臂示例（`robot_arm_node` 是生命周期节点，独立运行时需要手动驱动状态机）：
 
 ```bash
 source install/setup.bash
-ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1
+ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1 -r __node:=robot_arm_1 &
+ros2 lifecycle set /robot_arm_1 configure
+ros2 lifecycle set /robot_arm_1 activate
 ```
 
-或者同时启动两个机器人臂节点：
+或者使用 launch 文件，自动完成两个机器人臂节点的 `configure → activate`：
 
 ```bash
 source install/setup.bash
