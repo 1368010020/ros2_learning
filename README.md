@@ -108,7 +108,7 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
 
 ## ROS2 学习示例
 
-本工作区已经拆分成三个 ROS2 包，模拟真实工程中常见的分包方式：
+本工作区已经拆分成四个 ROS2 包，模拟真实工程中常见的分包方式：
 
 * `ros2_learning_interfaces`：自定义消息定义
   * `ArmStatus.msg`：机器人臂位置/负载/停止状态
@@ -120,12 +120,15 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
   * `service_client`：周期性调用 `AddTwoInts` 服务并打印结果
   * `robot_arm_node`：生命周期节点（`rclcpp_lifecycle::LifecycleNode`），`configure`/`activate` 之间才发布 `ArmStatus`/`ArmWarning`，紧急停止服务在非 `active` 状态下会拒绝请求
   * `robot_arm_monitor`：订阅 `ArmStatus`/`ArmWarning` 并打印实时日志
+* `ros2_learning_description`：URDF/xacro 机器人模型
+  * `urdf/robot_arm.urdf.xacro`：两关节（`shoulder_joint`/`elbow_joint`）旋转机械臂，带关节限位、惯量、Gazebo 关节控制器插件
 * `ros2_learning_bringup`：launch 文件与参数配置
   * `config/robot_arm_params.yaml`：按节点名配置 `arm_name`/`publish_rate_hz`
   * `launch/learning_launch.py`：同时运行发布者和订阅者节点
   * `launch/service_launch.py`：同时运行服务端和客户端节点
   * `launch/robot_arm_launch.py`：启动两个机器人臂生命周期节点，并自动完成 `configure → activate`
   * `launch/robot_arm_monitor_launch.py`：同上，另外启动监控订阅节点
+  * `launch/gazebo_arm_launch.py`：在 Gazebo（无头模式）中仿真机械臂，用真实物理引擎驱动关节
 
 运行示例：
 
@@ -181,7 +184,25 @@ ros2 service call /arm1/emergency_stop example_interfaces/srv/SetBool "{data: tr
 ./run_demo.sh pubsub
 ./run_demo.sh service
 ./run_demo.sh robot_arm
+./run_demo.sh gazebo_arm
 ```
+
+Gazebo 仿真示例（无头模式，容器/Codespaces 里没有显示器，只能通过话题观察，看不到 3D 画面）：
+
+```bash
+source install/setup.bash
+ros2 launch ros2_learning_bringup gazebo_arm_launch.py
+```
+
+在另一个终端里查看关节状态、下达位置指令：
+
+```bash
+ros2 topic echo /joint_states
+ros2 topic pub --once /shoulder_joint/cmd_pos std_msgs/msg/Float64 "{data: 0.8}"
+ros2 topic pub --once /elbow_joint/cmd_pos std_msgs/msg/Float64 "{data: -0.5}"
+```
+
+`/joint_states` 里的 `position`/`velocity` 会随着真实物理引擎（重力、惯量、阻尼、关节限位）逐渐收敛到目标值——这是真实仿真反馈，不是脚本生成的假数据。
 
 ## FAQ
 

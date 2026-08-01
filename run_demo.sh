@@ -22,12 +22,16 @@ case "$type" in
   robot_arm_monitor)
     ros2 launch ros2_learning_bringup robot_arm_monitor_launch.py
     ;;
+  gazebo_arm)
+    ros2 launch ros2_learning_bringup gazebo_arm_launch.py
+    ;;
   *)
-    echo "Usage: $0 {pubsub|service|robot_arm|robot_arm_monitor}"
+    echo "Usage: $0 {pubsub|service|robot_arm|robot_arm_monitor|gazebo_arm}"
     echo "  pubsub             - start the publisher and subscriber demo"
     echo "  service            - start the AddTwoInts service demo"
     echo "  robot_arm          - start the simulated robot arm status demo"
     echo "  robot_arm_monitor  - start the robot arm demo with the monitor node"
+    echo "  gazebo_arm         - simulate the arm's physics in headless Gazebo"
     exit 1
     ;;
  esac

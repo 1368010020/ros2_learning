@@ -1,0 +1,154 @@
+<?xml version="1.0"?>
+<!-- Two-joint revolute arm used for the Gazebo simulation demo. -->
+<robot name="ros2_learning_arm" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:property name="PI" value="3.1415926535897931"/>
+  <xacro:property name="mass" value="1.0"/>
+  <xacro:property name="width" value="0.1"/>
+  <xacro:property name="base_radius" value="0.15"/>
+  <xacro:property name="base_height" value="0.3"/>
+  <xacro:property name="upper_arm_length" value="0.5"/>
+  <xacro:property name="forearm_length" value="0.4"/>
+
+  <material name="orange">
+    <color rgba="1.0 0.42 0.04 1.0"/>
+  </material>
+  <material name="grey">
+    <color rgba="0.3 0.3 0.3 1.0"/>
+  </material>
+
+  <!-- Anchors the arm to the world so it doesn't fall over in simulation. -->
+  <link name="world"/>
+
+  <joint name="base_fixed" type="fixed">
+    <parent link="world"/>
+    <child link="base_link"/>
+  </joint>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 ${base_height/2}"/>
+      <geometry>
+        <cylinder radius="${base_radius}" length="${base_height}"/>
+      </geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${base_height/2}"/>
+      <geometry>
+        <cylinder radius="${base_radius}" length="${base_height}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 ${base_height/2}"/>
+      <mass value="${mass * 2}"/>
+      <inertia
+        ixx="${mass * (3*base_radius*base_radius + base_height*base_height) / 12.0}" ixy="0.0" ixz="0.0"
+        iyy="${mass * (3*base_radius*base_radius + base_height*base_height) / 12.0}" iyz="0.0"
+        izz="${mass * base_radius*base_radius / 2.0}"/>
+    </inertial>
+  </link>
+
+  <joint name="shoulder_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="upper_arm_link"/>
+    <origin xyz="0 0 ${base_height}" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="${-PI/2}" upper="${PI/2}" effort="50" velocity="2.0"/>
+    <dynamics damping="0.5"/>
+  </joint>
+
+  <link name="upper_arm_link">
+    <visual>
+      <origin xyz="0 0 ${upper_arm_length/2}"/>
+      <geometry>
+        <box size="${width} ${width} ${upper_arm_length}"/>
+      </geometry>
+      <material name="orange"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${upper_arm_length/2}"/>
+      <geometry>
+        <box size="${width} ${width} ${upper_arm_length}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 ${upper_arm_length/2}"/>
+      <mass value="${mass}"/>
+      <inertia
+        ixx="${mass / 12.0 * (width*width + upper_arm_length*upper_arm_length)}" ixy="0.0" ixz="0.0"
+        iyy="${mass / 12.0 * (upper_arm_length*upper_arm_length + width*width)}" iyz="0.0"
+        izz="${mass / 12.0 * (width*width + width*width)}"/>
+    </inertial>
+  </link>
+
+  <joint name="elbow_joint" type="revolute">
+    <parent link="upper_arm_link"/>
+    <child link="forearm_link"/>
+    <origin xyz="0 0 ${upper_arm_length}" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="${-PI*0.75}" upper="${PI*0.75}" effort="30" velocity="2.0"/>
+    <dynamics damping="0.5"/>
+  </joint>
+
+  <link name="forearm_link">
+    <visual>
+      <origin xyz="0 0 ${forearm_length/2}"/>
+      <geometry>
+        <box size="${width} ${width} ${forearm_length}"/>
+      </geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${forearm_length/2}"/>
+      <geometry>
+        <box size="${width} ${width} ${forearm_length}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 ${forearm_length/2}"/>
+      <mass value="${mass}"/>
+      <inertia
+        ixx="${mass / 12.0 * (width*width + forearm_length*forearm_length)}" ixy="0.0" ixz="0.0"
+        iyy="${mass / 12.0 * (forearm_length*forearm_length + width*width)}" iyz="0.0"
+        izz="${mass / 12.0 * (width*width + width*width)}"/>
+    </inertial>
+  </link>
+
+  <!-- Publishes /world/<world>/model/<model>/joint_state so ros_gz_bridge can
+       forward it to ROS as sensor_msgs/JointState. -->
+  <gazebo>
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher"/>
+  </gazebo>
+
+  <!-- Each joint gets its own PID position controller, commanded over a
+       dedicated ROS topic bridged in gazebo_arm_launch.py. -->
+  <gazebo>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>shoulder_joint</joint_name>
+      <topic>/shoulder_joint/cmd_pos</topic>
+      <p_gain>10</p_gain>
+      <i_gain>0.1</i_gain>
+      <d_gain>1</d_gain>
+      <i_max>1</i_max>
+      <i_min>-1</i_min>
+      <cmd_max>50</cmd_max>
+      <cmd_min>-50</cmd_min>
+    </plugin>
+  </gazebo>
+
+  <gazebo>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>elbow_joint</joint_name>
+      <topic>/elbow_joint/cmd_pos</topic>
+      <p_gain>10</p_gain>
+      <i_gain>0.1</i_gain>
+      <d_gain>1</d_gain>
+      <i_max>1</i_max>
+      <i_min>-1</i_min>
+      <cmd_max>30</cmd_max>
+      <cmd_min>-30</cmd_min>
+    </plugin>
+  </gazebo>
+
+</robot>

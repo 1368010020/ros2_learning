@@ -114,6 +114,23 @@ source install/setup.bash
 ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1
 ```
 
+Gazebo 物理仿真示例（无头模式，用真实物理引擎驱动 `ros2_learning_description` 里定义的两关节机械臂）：
+
+```bash
+source install/setup.bash
+ros2 launch ros2_learning_bringup gazebo_arm_launch.py
+```
+
+另开一个终端观察/操作：
+
+```bash
+ros2 topic echo /joint_states
+ros2 topic pub --once /shoulder_joint/cmd_pos std_msgs/msg/Float64 "{data: 0.8}"
+ros2 topic pub --once /elbow_joint/cmd_pos std_msgs/msg/Float64 "{data: -0.5}"
+```
+
+关节会在重力、惯量、阻尼、`<limit>` 关节限位的共同作用下逐渐逼近目标角度——这一步和前面纯软件的 `robot_arm_node` demo 的本质区别：这里的 `position`/`velocity` 数值来自真实物理求解，不是代码里手写的模拟公式。
+
 ## 推荐学习资料
 
 - 官方入门教程（英文）：https://docs.ros.org/en/jazzy/Tutorials.html
