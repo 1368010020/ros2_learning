@@ -1,28 +1,45 @@
+#include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 
 #include "rclcpp/rclcpp.hpp"
+#include "rclcpp_action/rclcpp_action.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
 #include "rclcpp_lifecycle/lifecycle_publisher.hpp"
 #include "lifecycle_msgs/msg/state.hpp"
 #include "ros2_learning_interfaces/msg/arm_status.hpp"
 #include "ros2_learning_interfaces/msg/arm_warning.hpp"
+#include "ros2_learning_interfaces/action/move_arm.hpp"
 #include "example_interfaces/srv/set_bool.hpp"
 
 using namespace std::chrono_literals;
 using ros2_learning_interfaces::msg::ArmStatus;
 using ros2_learning_interfaces::msg::ArmWarning;
+using MoveArm = ros2_learning_interfaces::action::MoveArm;
+using GoalHandleMoveArm = rclcpp_action::ServerGoalHandle<MoveArm>;
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
 
+namespace
+{
+constexpr int32_t kStepSize = 5;
+}
+
 // Managed as a lifecycle node: parameters are read once in on_configure(),
-// publishers only emit data between on_activate() and on_deactivate(), and
-// the emergency-stop service rejects requests while the node isn't active.
+// publishers only emit data between on_activate()/on_deactivate(), and both
+// the emergency-stop service and the move_arm action reject/abort requests
+// while the node isn't active. Movement only happens while a MoveArm goal is
+// executing -- the arm otherwise sits still and reports its last position.
 class RobotArmNode : public rclcpp_lifecycle::LifecycleNode
 {
 public:
   explicit RobotArmNode(const rclcpp::NodeOptions & options)
-  : rclcpp_lifecycle::LifecycleNode("robot_arm_node", options), count_(0), stopped_(false)
+  : rclcpp_lifecycle::LifecycleNode("robot_arm_node", options),
+    position_(0), load_(10), stopped_(false)
   {
     this->declare_parameter<std::string>("arm_name", "arm1");
     this->declare_parameter<double>("publish_rate_hz", 1.0);
@@ -38,11 +55,19 @@ public:
 
     status_pub_ = this->create_publisher<ArmStatus>("/arm_status", 10);
     warning_pub_ = this->create_publisher<ArmWarning>("/warning", 10);
+
     stop_service_ = this->create_service<example_interfaces::srv::SetBool>(
       arm_name_ + "/emergency_stop",
       std::bind(
         &RobotArmNode::handle_stop_request, this,
         std::placeholders::_1, std::placeholders::_2));
+
+    action_server_ = rclcpp_action::create_server<MoveArm>(
+      this,
+      arm_name_ + "/move_arm",
+      std::bind(&RobotArmNode::handle_goal, this, std::placeholders::_1, std::placeholders::_2),
+      std::bind(&RobotArmNode::handle_cancel, this, std::placeholders::_1),
+      std::bind(&RobotArmNode::handle_accepted, this, std::placeholders::_1));
 
     RCLCPP_INFO(get_logger(), "RobotArmNode %s configured", arm_name_.c_str());
     return CallbackReturn::SUCCESS;
@@ -79,30 +104,42 @@ public:
   }
 
 private:
+  bool is_active() const
+  {
+    return this->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE;
+  }
+
   void reset_resources()
   {
     timer_.reset();
     status_pub_.reset();
     warning_pub_.reset();
     stop_service_.reset();
+    action_server_.reset();
   }
 
   void publish_status()
   {
     ArmStatus msg;
-    msg.arm_name = arm_name_;
-    msg.stopped = stopped_;
-
-    if (!stopped_) {
-      msg.position = static_cast<int32_t>((count_ * 5) % 100);
-      msg.load = static_cast<int32_t>(10 + (count_ % 5));
-      if (msg.position > 80 || msg.position < 10) {
-        publish_warning("low_margin");
-      }
+    int32_t position;
+    int32_t load;
+    bool stopped;
+    {
+      std::lock_guard<std::mutex> lock(state_mutex_);
+      position = position_;
+      load = load_;
+      stopped = stopped_;
     }
 
+    msg.arm_name = arm_name_;
+    msg.position = position;
+    msg.load = load;
+    msg.stopped = stopped;
     status_pub_->publish(msg);
-    count_++;
+
+    if (!stopped && (position > 80 || position < 10)) {
+      publish_warning("low_margin");
+    }
   }
 
   void publish_warning(const std::string & condition)
@@ -110,7 +147,7 @@ private:
     ArmWarning warning;
     warning.arm_name = arm_name_;
     warning.warning_type = condition;
-    warning.count = static_cast<int32_t>(count_);
+    warning.count = static_cast<int32_t>(warning_count_++);
     warning_pub_->publish(warning);
   }
 
@@ -118,13 +155,16 @@ private:
     const std::shared_ptr<example_interfaces::srv::SetBool::Request> request,
     std::shared_ptr<example_interfaces::srv::SetBool::Response> response)
   {
-    if (this->get_current_state().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
+    if (!is_active()) {
       response->success = false;
       response->message = "Node is not active";
       return;
     }
 
-    stopped_ = request->data;
+    {
+      std::lock_guard<std::mutex> lock(state_mutex_);
+      stopped_ = request->data;
+    }
     response->success = true;
     response->message = stopped_ ? "Arm stopped" : "Arm released";
     if (stopped_) {
@@ -132,14 +172,113 @@ private:
     }
   }
 
+  rclcpp_action::GoalResponse handle_goal(
+    const rclcpp_action::GoalUUID &,
+    std::shared_ptr<const MoveArm::Goal> goal)
+  {
+    if (!is_active()) {
+      RCLCPP_WARN(get_logger(), "Rejecting move_arm goal: node is not active");
+      return rclcpp_action::GoalResponse::REJECT;
+    }
+    if (goal->target_position < 0 || goal->target_position > 100) {
+      RCLCPP_WARN(get_logger(), "Rejecting move_arm goal: target_position out of range [0, 100]");
+      return rclcpp_action::GoalResponse::REJECT;
+    }
+    if (goal_active_.load()) {
+      RCLCPP_WARN(get_logger(), "Rejecting move_arm goal: a move is already in progress");
+      return rclcpp_action::GoalResponse::REJECT;
+    }
+    return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+  }
+
+  rclcpp_action::CancelResponse handle_cancel(const std::shared_ptr<GoalHandleMoveArm>)
+  {
+    RCLCPP_INFO(get_logger(), "Cancel request received for %s move_arm goal", arm_name_.c_str());
+    return rclcpp_action::CancelResponse::ACCEPT;
+  }
+
+  void handle_accepted(const std::shared_ptr<GoalHandleMoveArm> goal_handle)
+  {
+    goal_active_ = true;
+    std::thread{std::bind(&RobotArmNode::execute_move, this, goal_handle)}.detach();
+  }
+
+  void execute_move(const std::shared_ptr<GoalHandleMoveArm> goal_handle)
+  {
+    const int32_t target = goal_handle->get_goal()->target_position;
+    auto feedback = std::make_shared<MoveArm::Feedback>();
+    auto result = std::make_shared<MoveArm::Result>();
+    rclcpp::Rate loop_rate(5.0);
+
+    while (rclcpp::ok()) {
+      int32_t current_position;
+      bool aborted = false;
+      bool canceled = false;
+      bool reached = false;
+
+      {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (stopped_ || !is_active()) {
+          result->success = false;
+          result->message =
+            stopped_ ? "Aborted: emergency stop engaged" : "Aborted: node deactivated";
+          result->final_position = position_;
+          aborted = true;
+        } else if (goal_handle->is_canceling()) {
+          result->success = false;
+          result->message = "Canceled by client";
+          result->final_position = position_;
+          canceled = true;
+        } else if (position_ == target) {
+          reached = true;
+        } else {
+          position_ += std::clamp(target - position_, -kStepSize, kStepSize);
+          load_ = 10 + std::abs(position_) / 20;
+        }
+        current_position = position_;
+      }
+
+      if (aborted) {
+        goal_handle->abort(result);
+        goal_active_ = false;
+        return;
+      }
+      if (canceled) {
+        goal_handle->canceled(result);
+        goal_active_ = false;
+        return;
+      }
+      if (reached) {
+        break;
+      }
+
+      feedback->current_position = current_position;
+      goal_handle->publish_feedback(feedback);
+      loop_rate.sleep();
+    }
+
+    result->success = true;
+    result->message = "Reached target position";
+    result->final_position = target;
+    goal_handle->succeed(result);
+    goal_active_ = false;
+  }
+
   rclcpp_lifecycle::LifecyclePublisher<ArmStatus>::SharedPtr status_pub_;
   rclcpp_lifecycle::LifecyclePublisher<ArmWarning>::SharedPtr warning_pub_;
   rclcpp::Service<example_interfaces::srv::SetBool>::SharedPtr stop_service_;
+  rclcpp_action::Server<MoveArm>::SharedPtr action_server_;
   rclcpp::TimerBase::SharedPtr timer_;
   std::chrono::milliseconds period_{1000};
   std::string arm_name_;
-  size_t count_;
+
+  std::mutex state_mutex_;
+  int32_t position_;
+  int32_t load_;
   bool stopped_;
+
+  std::atomic<bool> goal_active_{false};
+  size_t warning_count_{0};
 };
 
 int main(int argc, char * argv[])

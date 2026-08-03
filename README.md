@@ -110,15 +110,17 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
 
 本工作区已经拆分成四个 ROS2 包，模拟真实工程中常见的分包方式：
 
-* `ros2_learning_interfaces`：自定义消息定义
+* `ros2_learning_interfaces`：自定义消息/动作定义
   * `ArmStatus.msg`：机器人臂位置/负载/停止状态
   * `ArmWarning.msg`：机器人臂告警类型与计数
+  * `MoveArm.action`：目标位置（goal）+ 到位结果（result）+ 实时位置反馈（feedback）
 * `ros2_learning_cpp`：节点实现
   * `publisher_member_function`：每秒向 `topic` 发布 `std_msgs/String` 消息
   * `subscriber_member_function`：订阅 `topic` 并打印接收到的消息
   * `service_server`：实现一个 `AddTwoInts` 服务
   * `service_client`：周期性调用 `AddTwoInts` 服务并打印结果
-  * `robot_arm_node`：生命周期节点（`rclcpp_lifecycle::LifecycleNode`），`configure`/`activate` 之间才发布 `ArmStatus`/`ArmWarning`，紧急停止服务在非 `active` 状态下会拒绝请求
+  * `robot_arm_node`：生命周期节点（`rclcpp_lifecycle::LifecycleNode`），`configure`/`activate` 之间才发布 `ArmStatus`/`ArmWarning`；手臂只在执行 `MoveArm` action 时才移动，平时保持静止；紧急停止服务/action 在非 `active` 状态下都会拒绝或中止请求
+  * `robot_arm_client`：`MoveArm` action 客户端示例，发一个目标位置、打印实时反馈和最终结果
   * `robot_arm_monitor`：订阅 `ArmStatus`/`ArmWarning` 并打印实时日志
 * `ros2_learning_description`：URDF/xacro 机器人模型
   * `urdf/robot_arm.urdf.xacro`：两关节（`shoulder_joint`/`elbow_joint`）旋转机械臂，带关节限位、惯量、Gazebo 关节控制器插件
@@ -172,7 +174,19 @@ ros2 topic echo /arm_status
 ros2 topic echo /warning
 ```
 
-发送紧急停止请求：
+手臂平时静止不动（`position` 保持 0），只有收到 `MoveArm` action 目标时才会移动。用附带的客户端节点发一个目标位置，观察实时反馈：
+
+```bash
+ros2 run ros2_learning_cpp robot_arm_client arm1 60
+```
+
+也可以不写代码，直接用 `ros2 action` 命令行工具发送同一个 action（两者等价，CLI 更适合临时调试）：
+
+```bash
+ros2 action send_goal /arm1/move_arm ros2_learning_interfaces/action/MoveArm "{target_position: 60}" --feedback
+```
+
+发送紧急停止请求（会让当前正在执行的 `MoveArm` goal 立即中止，`success: false`）：
 
 ```bash
 ros2 service call /arm1/emergency_stop example_interfaces/srv/SetBool "{data: true}"

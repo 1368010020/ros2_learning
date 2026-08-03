@@ -3,6 +3,7 @@ project(ros2_learning_cpp)
 
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(lifecycle_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
@@ -24,6 +25,7 @@ ament_target_dependencies(service_client rclcpp example_interfaces)
 add_executable(robot_arm_node src/robot_arm_node.cpp)
 ament_target_dependencies(robot_arm_node
   rclcpp
+  rclcpp_action
   rclcpp_lifecycle
   lifecycle_msgs
   example_interfaces
@@ -33,6 +35,9 @@ ament_target_dependencies(robot_arm_node
 add_executable(robot_arm_monitor src/robot_arm_monitor.cpp)
 ament_target_dependencies(robot_arm_monitor rclcpp ros2_learning_interfaces)
 
+add_executable(robot_arm_client src/robot_arm_client.cpp)
+ament_target_dependencies(robot_arm_client rclcpp rclcpp_action ros2_learning_interfaces)
+
 install(TARGETS
   publisher_member_function
   subscriber_member_function
@@ -40,6 +45,7 @@ install(TARGETS
   service_client
   robot_arm_node
   robot_arm_monitor
+  robot_arm_client
   DESTINATION lib/${PROJECT_NAME}
 )
 

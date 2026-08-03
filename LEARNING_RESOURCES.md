@@ -79,42 +79,32 @@ ros2 param get /robot_arm_2 publish_rate_hz
 ros2 param list /robot_arm_1
 ```
 
-调用紧急停止服务（节点必须处于 `active` 状态，否则会返回 `success: false`）：
+手臂平时静止不动（`position` 保持 0），只有收到 `MoveArm` action 目标才会移动。用附带的动作客户端节点发一个目标位置，观察实时反馈：
+
+```bash
+ros2 run ros2_learning_cpp robot_arm_client arm1 60
+```
+
+也可以用命令行工具直接发同一个 action（不用写代码，适合临时调试）：
+
+```bash
+ros2 action send_goal /arm1/move_arm ros2_learning_interfaces/action/MoveArm "{target_position: 60}" --feedback
+```
+
+调用紧急停止服务（节点必须处于 `active` 状态，否则会返回 `success: false`；如果正好有 `MoveArm` goal 在执行，会被立即中止）：
 
 ```bash
 ros2 service call /arm1/emergency_stop example_interfaces/srv/SetBool "{data: true}"
 ```
 
-快速运行脚本：
-
-```bash
-./run_demo.sh pubsub
-./run_demo.sh service
-./run_demo.sh robot_arm
-```
-
-机器人臂示例：
-
-```bash
-source install/setup.bash
-ros2 launch ros2_learning_bringup robot_arm_launch.py
-```
-
-机器人臂实时监控示例：
+机器人臂实时监控示例（额外启动订阅 `ArmStatus`/`ArmWarning` 的监控节点）：
 
 ```bash
 source install/setup.bash
 ros2 launch ros2_learning_bringup robot_arm_monitor_launch.py
 ```
 
-如果想单独运行一个机器人臂节点：
-
-```bash
-source install/setup.bash
-ros2 run ros2_learning_cpp robot_arm_node --ros-args -p arm_name:=arm1
-```
-
-Gazebo 物理仿真示例（无头模式，用真实物理引擎驱动 `ros2_learning_description` 里定义的两关节机械臂）：
+Gazebo 物理仿真示例（无头模式，用真实物理引擎驱动 `ros2_learning_description` 里定义的两关节机械臂——这套仿真手臂和上面 `robot_arm_node` 的软件仿真是两回事，互不依赖）：
 
 ```bash
 source install/setup.bash
@@ -129,7 +119,17 @@ ros2 topic pub --once /shoulder_joint/cmd_pos std_msgs/msg/Float64 "{data: 0.8}"
 ros2 topic pub --once /elbow_joint/cmd_pos std_msgs/msg/Float64 "{data: -0.5}"
 ```
 
-关节会在重力、惯量、阻尼、`<limit>` 关节限位的共同作用下逐渐逼近目标角度——这一步和前面纯软件的 `robot_arm_node` demo 的本质区别：这里的 `position`/`velocity` 数值来自真实物理求解，不是代码里手写的模拟公式。
+关节会在重力、惯量、阻尼、`<limit>` 关节限位的共同作用下逐渐逼近目标角度——这一步和 `robot_arm_node` demo 的本质区别：这里的 `position`/`velocity` 数值来自真实物理求解，不是代码里手写的模拟公式。
+
+快速运行脚本：
+
+```bash
+./run_demo.sh pubsub
+./run_demo.sh service
+./run_demo.sh robot_arm
+./run_demo.sh robot_arm_monitor
+./run_demo.sh gazebo_arm
+```
 
 ## 推荐学习资料
 
@@ -144,6 +144,7 @@ ros2 topic pub --once /elbow_joint/cmd_pos std_msgs/msg/Float64 "{data: -0.5}"
 2. 增加一个新的话题并写一个新的订阅/发布对。  
 3. 把发布频率改高/改低，观察丢包与延迟。  
 4. 尝试使用 `ros2 topic echo /topic` 与 `ros2 topic hz /topic` 辅助调试。
+5. 给 `robot_arm_client` 加一个取消功能（`client_->async_cancel_goal()`），试着在移动过程中取消一个 `MoveArm` goal。
 
 ## 常见命令小集合
 
@@ -159,6 +160,9 @@ ros2 topic echo /topic
 
 # 查看系统节点
 ros2 node list
+
+# 列出当前 action
+ros2 action list -t
 ```
 
 ## 后续建议

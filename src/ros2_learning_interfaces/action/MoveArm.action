@@ -1,0 +1,10 @@
+# Goal: move the arm to a target position in its simulated range [0, 100].
+int32 target_position
+---
+# Result
+bool success
+string message
+int32 final_position
+---
+# Feedback
+int32 current_position
