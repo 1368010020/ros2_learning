@@ -56,9 +56,12 @@ install(DIRECTORY include/
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  find_package(launch_testing_ament_cmake REQUIRED)
 
   ament_add_gtest(test_arm_motion test/test_arm_motion.cpp)
   target_include_directories(test_arm_motion PRIVATE include)
+
+  add_launch_test(test/test_move_arm_launch.py)
 endif()
 
 ament_package()
