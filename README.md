@@ -1,5 +1,7 @@
 # VSCode ROS2 Workspace Template
 
+[![ROS](https://github.com/1368010020/ros2_learning/actions/workflows/ros.yaml/badge.svg)](https://github.com/1368010020/ros2_learning/actions/workflows/ros.yaml)
+
 This template will get you set up using ROS2 with VSCode as your IDE.
 
 See [how I develop with vscode and ros2](https://www.allisonthackston.com/articles/vscode_docker_ros2.html) for a more in-depth look on how to use this workspace.
@@ -160,6 +162,10 @@ Service 是一问一答，调用方发出请求后**只能等待，中途看不�
 **为什么需要组件化（Composable Nodes）**
 
 `robot_arm_node` 和 `robot_arm_monitor` 默认各自跑在独立进程里，它们之间通过 `/arm_status`、`/diagnostics` 话题通信要经过 DDS 完整的序列化/发布/网络层/反序列化流程——即便两个进程实际跑在同一台机器上，甚至同一个 CPU 核心上。`rclcpp_components` 把节点类编译成动态库（pluginlib 插件）而不是可执行文件，运行时可以按需加载进一个共享的 `component_container` 进程；如果再开启 `use_intra_process_comms`，同进程内节点之间发消息就退化成传一个 `shared_ptr`，跳过序列化和 DDS 网络层。这对本项目这种轻量消息没有明显性能差别，但在真实机器人系统里（比如高频点云、图像话题在感知 pipeline 的多个节点间传递）是标准的降延迟手段——Nav2、Autoware 等项目大量使用这一模式。`ros2_learning_cpp/CMakeLists.txt` 里把这两个节点同时编译成`_component`共享库和独立可执行文件两种目标，`ros2 run`（独立进程）和组合进容器（`robot_arm_composed_launch.py`）两种用法都能用，互不冲突。
+
+**为什么修 CI 比继续加新功能优先级更高**
+
+这个模板本身自带一套 CI（`.github/workflows/ros.yaml`）：一个 build+test job，加一个跑 7 种 `ament_*` linter（`cpplint`/`uncrustify`/`cppcheck`/`lint_cmake`/`xmllint`/`flake8`/`pep257`）的 matrix job。但从 2026-07-31 第一次真正的功能提交起，`ament_cpplint`（所有 C++ 源文件都缺版权头）和 `ament_uncrustify`（两处历史代码格式跟工程配置的 uncrustify 风格不一致）就一直是红的，只是因为本地开发时只零散跑过某几个 linter，没有对照 CI 实际跑的 7 个全跑一遍，所以没发现。给作品集项目挂一个长期失败的 CI 徽章，比干脆没有 CI 还要减分——它相当于在告诉审阅者"这个人没有看过自己的 CI 结果"。修复方式：给全部 C++ 源文件/头文件补上 Apache-2.0 版权头（与 `package.xml` 里声明的 license 一致），并按 `ament_uncrustify` 给出的 diff 调整两处历史代码的换行格式；不引入任何行为变化。
 
 **测试策略：为什么分成 `gtest` 单测和 `launch_testing` 集成测试两层**
 
