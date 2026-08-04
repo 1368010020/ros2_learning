@@ -8,7 +8,6 @@ find_package(action_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ArmStatus.msg"
-  "msg/ArmWarning.msg"
   "action/MoveArm.action"
   DEPENDENCIES std_msgs action_msgs
 )

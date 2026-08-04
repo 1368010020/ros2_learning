@@ -11,6 +11,8 @@
   <depend>rclcpp_action</depend>
   <depend>rclcpp_lifecycle</depend>
   <depend>lifecycle_msgs</depend>
+  <depend>diagnostic_updater</depend>
+  <depend>diagnostic_msgs</depend>
   <depend>std_msgs</depend>
   <depend>example_interfaces</depend>
   <depend>ros2_learning_interfaces</depend>

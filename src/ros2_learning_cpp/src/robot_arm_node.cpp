@@ -11,15 +11,14 @@
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
 #include "rclcpp_lifecycle/lifecycle_publisher.hpp"
 #include "lifecycle_msgs/msg/state.hpp"
+#include "diagnostic_updater/diagnostic_updater.hpp"
 #include "ros2_learning_interfaces/msg/arm_status.hpp"
-#include "ros2_learning_interfaces/msg/arm_warning.hpp"
 #include "ros2_learning_interfaces/action/move_arm.hpp"
 #include "example_interfaces/srv/set_bool.hpp"
 #include "ros2_learning_cpp/arm_motion.hpp"
 
 using namespace std::chrono_literals;
 using ros2_learning_interfaces::msg::ArmStatus;
-using ros2_learning_interfaces::msg::ArmWarning;
 using MoveArm = ros2_learning_interfaces::action::MoveArm;
 using GoalHandleMoveArm = rclcpp_action::ServerGoalHandle<MoveArm>;
 using ros2_learning_cpp::has_reached_target;
@@ -56,7 +55,10 @@ public:
       std::chrono::duration<double>(1.0 / publish_rate_hz));
 
     status_pub_ = this->create_publisher<ArmStatus>("/arm_status", 10);
-    warning_pub_ = this->create_publisher<ArmWarning>("/warning", 10);
+
+    diagnostic_updater_ = std::make_shared<diagnostic_updater::Updater>(this, 1.0);
+    diagnostic_updater_->setHardwareID(arm_name_);
+    diagnostic_updater_->add("arm_status", this, &RobotArmNode::produce_diagnostics);
 
     stop_service_ = this->create_service<example_interfaces::srv::SetBool>(
       arm_name_ + "/emergency_stop",
@@ -78,7 +80,6 @@ public:
   CallbackReturn on_activate(const rclcpp_lifecycle::State &) override
   {
     status_pub_->on_activate();
-    warning_pub_->on_activate();
     timer_ = this->create_wall_timer(period_, std::bind(&RobotArmNode::publish_status, this));
     RCLCPP_INFO(get_logger(), "RobotArmNode %s activated", arm_name_.c_str());
     return CallbackReturn::SUCCESS;
@@ -88,7 +89,6 @@ public:
   {
     timer_.reset();
     status_pub_->on_deactivate();
-    warning_pub_->on_deactivate();
     RCLCPP_INFO(get_logger(), "RobotArmNode %s deactivated", arm_name_.c_str());
     return CallbackReturn::SUCCESS;
   }
@@ -115,7 +115,7 @@ private:
   {
     timer_.reset();
     status_pub_.reset();
-    warning_pub_.reset();
+    diagnostic_updater_.reset();
     stop_service_.reset();
     action_server_.reset();
   }
@@ -138,19 +138,31 @@ private:
     msg.load = load;
     msg.stopped = stopped;
     status_pub_->publish(msg);
-
-    if (!stopped && (position > 80 || position < 10)) {
-      publish_warning("low_margin");
-    }
   }
 
-  void publish_warning(const std::string & condition)
+  // Diagnostic task callback, invoked periodically by diagnostic_updater_ on
+  // its own timer (independent of the lifecycle active/inactive state -- a
+  // deactivated node should still be able to report its health).
+  void produce_diagnostics(diagnostic_updater::DiagnosticStatusWrapper & stat)
   {
-    ArmWarning warning;
-    warning.arm_name = arm_name_;
-    warning.warning_type = condition;
-    warning.count = static_cast<int32_t>(warning_count_++);
-    warning_pub_->publish(warning);
+    int32_t position;
+    bool stopped;
+    {
+      std::lock_guard<std::mutex> lock(state_mutex_);
+      position = position_;
+      stopped = stopped_;
+    }
+
+    stat.add("position", position);
+    stat.add("lifecycle_state", this->get_current_state().label());
+
+    if (stopped) {
+      stat.summary(diagnostic_msgs::msg::DiagnosticStatus::ERROR, "Emergency stop engaged");
+    } else if (position > 80 || position < 10) {
+      stat.summary(diagnostic_msgs::msg::DiagnosticStatus::WARN, "Position near limit");
+    } else {
+      stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK, "Arm operating normally");
+    }
   }
 
   void handle_stop_request(
@@ -169,9 +181,6 @@ private:
     }
     response->success = true;
     response->message = stopped_ ? "Arm stopped" : "Arm released";
-    if (stopped_) {
-      publish_warning("emergency_stop");
-    }
   }
 
   rclcpp_action::GoalResponse handle_goal(
@@ -267,7 +276,7 @@ private:
   }
 
   rclcpp_lifecycle::LifecyclePublisher<ArmStatus>::SharedPtr status_pub_;
-  rclcpp_lifecycle::LifecyclePublisher<ArmWarning>::SharedPtr warning_pub_;
+  std::shared_ptr<diagnostic_updater::Updater> diagnostic_updater_;
   rclcpp::Service<example_interfaces::srv::SetBool>::SharedPtr stop_service_;
   rclcpp_action::Server<MoveArm>::SharedPtr action_server_;
   rclcpp::TimerBase::SharedPtr timer_;
@@ -280,7 +289,6 @@ private:
   bool stopped_;
 
   std::atomic<bool> goal_active_{false};
-  size_t warning_count_{0};
 };
 
 int main(int argc, char * argv[])

@@ -6,6 +6,8 @@ find_package(rclcpp REQUIRED)
 find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(lifecycle_msgs REQUIRED)
+find_package(diagnostic_updater REQUIRED)
+find_package(diagnostic_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(example_interfaces REQUIRED)
 find_package(ros2_learning_interfaces REQUIRED)
@@ -29,12 +31,14 @@ ament_target_dependencies(robot_arm_node
   rclcpp_action
   rclcpp_lifecycle
   lifecycle_msgs
+  diagnostic_updater
+  diagnostic_msgs
   example_interfaces
   ros2_learning_interfaces
 )
 
 add_executable(robot_arm_monitor src/robot_arm_monitor.cpp)
-ament_target_dependencies(robot_arm_monitor rclcpp ros2_learning_interfaces)
+ament_target_dependencies(robot_arm_monitor rclcpp diagnostic_msgs ros2_learning_interfaces)
 
 add_executable(robot_arm_client src/robot_arm_client.cpp)
 ament_target_dependencies(robot_arm_client rclcpp rclcpp_action ros2_learning_interfaces)

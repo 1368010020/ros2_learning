@@ -65,11 +65,11 @@ source install/setup.bash
 ros2 launch ros2_learning_bringup robot_arm_launch.py
 ```
 
-查看机器人臂状态和告警：
+查看机器人臂状态和标准诊断信息：
 
 ```bash
 ros2 topic echo /arm_status
-ros2 topic echo /warning
+ros2 topic echo /diagnostics
 ```
 
 查看/修改运行时参数：
@@ -97,7 +97,7 @@ ros2 action send_goal /arm1/move_arm ros2_learning_interfaces/action/MoveArm "{t
 ros2 service call /arm1/emergency_stop example_interfaces/srv/SetBool "{data: true}"
 ```
 
-机器人臂实时监控示例（额外启动订阅 `ArmStatus`/`ArmWarning` 的监控节点）：
+机器人臂实时监控示例（额外启动订阅 `ArmStatus` 和 `/diagnostics` 的监控节点）：
 
 ```bash
 source install/setup.bash

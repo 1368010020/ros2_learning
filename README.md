@@ -112,16 +112,15 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
 
 * `ros2_learning_interfaces`：自定义消息/动作定义
   * `ArmStatus.msg`：机器人臂位置/负载/停止状态
-  * `ArmWarning.msg`：机器人臂告警类型与计数
   * `MoveArm.action`：目标位置（goal）+ 到位结果（result）+ 实时位置反馈（feedback）
 * `ros2_learning_cpp`：节点实现
   * `publisher_member_function`：每秒向 `topic` 发布 `std_msgs/String` 消息
   * `subscriber_member_function`：订阅 `topic` 并打印接收到的消息
   * `service_server`：实现一个 `AddTwoInts` 服务
   * `service_client`：周期性调用 `AddTwoInts` 服务并打印结果
-  * `robot_arm_node`：生命周期节点（`rclcpp_lifecycle::LifecycleNode`），`configure`/`activate` 之间才发布 `ArmStatus`/`ArmWarning`；手臂只在执行 `MoveArm` action 时才移动，平时保持静止；紧急停止服务/action 在非 `active` 状态下都会拒绝或中止请求
+  * `robot_arm_node`：生命周期节点（`rclcpp_lifecycle::LifecycleNode`），`configure`/`activate` 之间才发布 `ArmStatus` 并通过 `diagnostic_updater` 上报标准 `/diagnostics`；手臂只在执行 `MoveArm` action 时才移动，平时保持静止；紧急停止服务/action 在非 `active` 状态下都会拒绝或中止请求
   * `robot_arm_client`：`MoveArm` action 客户端示例，发一个目标位置、打印实时反馈和最终结果
-  * `robot_arm_monitor`：订阅 `ArmStatus`/`ArmWarning` 并打印实时日志
+  * `robot_arm_monitor`：订阅 `ArmStatus` 和标准 `/diagnostics` 并打印实时日志
 * `ros2_learning_description`：URDF/xacro 机器人模型
   * `urdf/robot_arm.urdf.xacro`：两关节（`shoulder_joint`/`elbow_joint`）旋转机械臂，带关节限位、惯量、Gazebo 关节控制器插件
 * `ros2_learning_bringup`：launch 文件与参数配置
@@ -148,9 +147,13 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
 
 Service 是一问一答，调用方发出请求后**只能等待，中途看不到进度，也无法中止**。移动机械臂这类任务通常持续几秒到几十秒，如果用 Service 实现，客户端在这几秒里完全是黑盒等待。Action 在请求/响应之外多了**持续反馈**（`current_position` 实时上报）和**主动取消**两个能力，这正是"长耗时、可监控、可中断"的任务应该用的通信方式——`MoveArm` 的实现里紧急停止能中止一个正在执行的 goal，就是利用了 Action 这个特性。
 
-**为什么状态用自定义消息（`ArmStatus`/`ArmWarning`），而不是拼字符串塞进 `std_msgs/String`**
+**为什么状态用自定义消息（`ArmStatus`），而不是拼字符串塞进 `std_msgs/String`**
 
-项目早期版本确实是拼字符串（`"arm1: position=10, load=12"`），订阅方需要自己解析字符串才能拿到数值，这既容易出 bug（格式对不上就解析失败），也没有类型检查（编译期发现不了字段名拼错）。改成自定义 `.msg` 后，字段是强类型的，`ArmStatus.msg`/`ArmWarning.msg` 就是订阅双方唯一需要对齐的"契约"，这是 ROS2 消息系统本来的设计意图。
+项目早期版本确实是拼字符串（`"arm1: position=10, load=12"`），订阅方需要自己解析字符串才能拿到数值，这既容易出 bug（格式对不上就解析失败），也没有类型检查（编译期发现不了字段名拼错）。改成自定义 `.msg` 后，字段是强类型的，`ArmStatus.msg` 就是订阅双方唯一需要对齐的"契约"，这是 ROS2 消息系统本来的设计意图。
+
+**为什么告警用标准 `/diagnostics`，而不是自定义 `ArmWarning` 话题**
+
+项目里曾经有一版自定义的 `ArmWarning.msg` + `/warning` 话题，专门发"低裕度""紧急停止"这类告警事件。问题是——这类"节点当前健康状态"的信息，ROS2 生态里已经有标准答案：`diagnostic_updater` 库 + `/diagnostics`（`diagnostic_msgs/DiagnosticArray`）话题，好处是**下游可以直接用现成工具消费**（比如 `rqt_robot_monitor`、`diagnostic_aggregator`），不需要专门写一个解析 `ArmWarning` 的订阅节点。自定义消息适合"这是我这个项目独有的业务数据"（比如 `ArmStatus` 里的 `position`/`load`），但"健康状态好不好"这种通用需求应该复用生态标准，而不是重新发明——`ArmWarning` 现在已经删除，`robot_arm_node` 改成注册一个 `diagnostic_updater::Updater` 任务，按位置/紧急停止状态上报 `OK`/`WARN`/`ERROR` 三级。
 
 **测试策略：为什么分成 `gtest` 单测和 `launch_testing` 集成测试两层**
 
@@ -198,12 +201,14 @@ source install/setup.bash
 ros2 launch ros2_learning_bringup robot_arm_launch.py
 ```
 
-在机器人臂示例中，你可以查看状态和告警：
+在机器人臂示例中，你可以查看状态和标准诊断信息：
 
 ```bash
 ros2 topic echo /arm_status
-ros2 topic echo /warning
+ros2 topic echo /diagnostics
 ```
+
+`/diagnostics` 的 `level` 字段会随手臂状态自动在 `OK`/`WARN`/`ERROR` 之间变化：手臂静止在 0 时因为在低裕度区间会显示 `WARN`，移动到中间位置后变回 `OK`，触发紧急停止后变成 `ERROR`。
 
 手臂平时静止不动（`position` 保持 0），只有收到 `MoveArm` action 目标时才会移动。用附带的客户端节点发一个目标位置，观察实时反馈：
 
