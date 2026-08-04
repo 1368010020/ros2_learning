@@ -132,6 +132,37 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
   * `launch/robot_arm_monitor_launch.py`：同上，另外启动监控订阅节点
   * `launch/gazebo_arm_launch.py`：在 Gazebo（无头模式）中仿真机械臂，用真实物理引擎驱动关节
 
+## 设计决策
+
+这些不是"为了用而用"的技术堆砌，每一项都是在解决一个具体问题时做的取舍，记录下来方便回顾，也方便别人理解这个项目的工程思路。
+
+**为什么拆成四个包，而不是一个包装完**
+
+`ros2_learning_interfaces`（消息/动作定义）→ `ros2_learning_cpp`（节点逻辑）→ `ros2_learning_bringup`（launch/参数），依赖方向单向递增；`ros2_learning_description`（URDF 模型）独立于这条链，只被 Gazebo 的 launch 用到。这么拆的好处是**改动影响范围可控**：改一个节点的实现细节不需要碰 launch 文件；换一套仿真模型不需要碰任何节点代码。这是 Nav2、MoveIt2 这类真实 ROS2 项目通用的分层方式，不是本项目独创。
+
+**为什么 `robot_arm_node` 是生命周期节点，而不是普通 `Node`**
+
+普通节点一创建就开始工作，没有"准备好了但还没启动"这个中间状态。真实机械臂在正式运行前，往往需要先完成参数加载、硬件握手等准备工作，这中间如果出错，不应该让节点带着错误状态继续跑。`rclcpp_lifecycle::LifecycleNode` 把"构造 → 配置 → 激活 → 停用 → 清理"拆成显式状态机，每一步都可以失败并被上层感知，比"构造函数里做完所有事、出错就抛异常"更贴近真实机器人系统的容错要求。
+
+**为什么"移动机械臂"用 Action，而不是 Service**
+
+Service 是一问一答，调用方发出请求后**只能等待，中途看不到进度，也无法中止**。移动机械臂这类任务通常持续几秒到几十秒，如果用 Service 实现，客户端在这几秒里完全是黑盒等待。Action 在请求/响应之外多了**持续反馈**（`current_position` 实时上报）和**主动取消**两个能力，这正是"长耗时、可监控、可中断"的任务应该用的通信方式——`MoveArm` 的实现里紧急停止能中止一个正在执行的 goal，就是利用了 Action 这个特性。
+
+**为什么状态用自定义消息（`ArmStatus`/`ArmWarning`），而不是拼字符串塞进 `std_msgs/String`**
+
+项目早期版本确实是拼字符串（`"arm1: position=10, load=12"`），订阅方需要自己解析字符串才能拿到数值，这既容易出 bug（格式对不上就解析失败），也没有类型检查（编译期发现不了字段名拼错）。改成自定义 `.msg` 后，字段是强类型的，`ArmStatus.msg`/`ArmWarning.msg` 就是订阅双方唯一需要对齐的"契约"，这是 ROS2 消息系统本来的设计意图。
+
+**测试策略：为什么分成 `gtest` 单测和 `launch_testing` 集成测试两层**
+
+机械臂"怎么一步步逼近目标位置"这段计算逻辑，本质是纯数学（给定当前位置和目标位置，算下一步该到哪），跟 ROS2 通信毫无关系，所以把它抽成一个不依赖 `rclcpp` 的纯函数（`arm_motion.hpp`），用 `gtest` 单独测——几毫秒跑完，覆盖边界情况（防止超调、精确到达）。但光测这段逻辑不能证明"节点真的能跑起来、Action 真的能被外部调用"，所以另外写了 `launch_testing` 集成测试：真实启动 `robot_arm_node`、走完生命周期状态机、用 `rclpy` 发一个真实的 `MoveArm` goal、断言最终结果——这一层测的是"这些部件拼起来到底通不通"，是单测覆盖不到的。两层测试各自负责不同粒度的正确性，而不是互相重复。
+
+运行测试：
+
+```bash
+colcon test --merge-install --packages-select ros2_learning_cpp
+colcon test-result --all --verbose
+```
+
 运行示例：
 
 ```bash
