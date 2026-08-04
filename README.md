@@ -121,6 +121,7 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
   * `robot_arm_node`：生命周期节点（`rclcpp_lifecycle::LifecycleNode`），`configure`/`activate` 之间才发布 `ArmStatus` 并通过 `diagnostic_updater` 上报标准 `/diagnostics`；手臂只在执行 `MoveArm` action 时才移动，平时保持静止；紧急停止服务/action 在非 `active` 状态下都会拒绝或中止请求
   * `robot_arm_client`：`MoveArm` action 客户端示例，发一个目标位置、打印实时反馈和最终结果
   * `robot_arm_monitor`：订阅 `ArmStatus` 和标准 `/diagnostics` 并打印实时日志
+  * `robot_arm_node`/`robot_arm_monitor` 同时也编译成 `rclcpp_components` 插件（`robot_arm_node_component`/`robot_arm_monitor_component`），可以作为组件被动态加载进同一个进程，见下方"为什么需要组件化"
 * `ros2_learning_description`：URDF/xacro 机器人模型
   * `urdf/robot_arm.urdf.xacro`：两关节（`shoulder_joint`/`elbow_joint`）旋转机械臂，带关节限位、惯量、Gazebo 关节控制器插件
 * `ros2_learning_bringup`：launch 文件与参数配置
@@ -130,6 +131,7 @@ VSCode will build the dockerfile inside of `.devcontainer` for you.  If you open
   * `launch/robot_arm_launch.py`：启动两个机器人臂生命周期节点，并自动完成 `configure → activate`
   * `launch/robot_arm_monitor_launch.py`：同上，另外启动监控订阅节点
   * `launch/gazebo_arm_launch.py`：在 Gazebo（无头模式）中仿真机械臂，用真实物理引擎驱动关节
+  * `launch/robot_arm_composed_launch.py`：把 `robot_arm_node` 和 `robot_arm_monitor` 作为组件加载进同一个 `component_container` 进程
 
 ## 设计决策
 
@@ -154,6 +156,10 @@ Service 是一问一答，调用方发出请求后**只能等待，中途看不�
 **为什么告警用标准 `/diagnostics`，而不是自定义 `ArmWarning` 话题**
 
 项目里曾经有一版自定义的 `ArmWarning.msg` + `/warning` 话题，专门发"低裕度""紧急停止"这类告警事件。问题是——这类"节点当前健康状态"的信息，ROS2 生态里已经有标准答案：`diagnostic_updater` 库 + `/diagnostics`（`diagnostic_msgs/DiagnosticArray`）话题，好处是**下游可以直接用现成工具消费**（比如 `rqt_robot_monitor`、`diagnostic_aggregator`），不需要专门写一个解析 `ArmWarning` 的订阅节点。自定义消息适合"这是我这个项目独有的业务数据"（比如 `ArmStatus` 里的 `position`/`load`），但"健康状态好不好"这种通用需求应该复用生态标准，而不是重新发明——`ArmWarning` 现在已经删除，`robot_arm_node` 改成注册一个 `diagnostic_updater::Updater` 任务，按位置/紧急停止状态上报 `OK`/`WARN`/`ERROR` 三级。
+
+**为什么需要组件化（Composable Nodes）**
+
+`robot_arm_node` 和 `robot_arm_monitor` 默认各自跑在独立进程里，它们之间通过 `/arm_status`、`/diagnostics` 话题通信要经过 DDS 完整的序列化/发布/网络层/反序列化流程——即便两个进程实际跑在同一台机器上，甚至同一个 CPU 核心上。`rclcpp_components` 把节点类编译成动态库（pluginlib 插件）而不是可执行文件，运行时可以按需加载进一个共享的 `component_container` 进程；如果再开启 `use_intra_process_comms`，同进程内节点之间发消息就退化成传一个 `shared_ptr`，跳过序列化和 DDS 网络层。这对本项目这种轻量消息没有明显性能差别，但在真实机器人系统里（比如高频点云、图像话题在感知 pipeline 的多个节点间传递）是标准的降延迟手段——Nav2、Autoware 等项目大量使用这一模式。`ros2_learning_cpp/CMakeLists.txt` 里把这两个节点同时编译成`_component`共享库和独立可执行文件两种目标，`ros2 run`（独立进程）和组合进容器（`robot_arm_composed_launch.py`）两种用法都能用，互不冲突。
 
 **测试策略：为什么分成 `gtest` 单测和 `launch_testing` 集成测试两层**
 
@@ -228,6 +234,18 @@ ros2 action send_goal /arm1/move_arm ros2_learning_interfaces/action/MoveArm "{t
 ros2 service call /arm1/emergency_stop example_interfaces/srv/SetBool "{data: true}"
 ```
 
+组件化示例（`robot_arm_node` + `robot_arm_monitor` 作为组件加载进同一个进程，而不是各自独立运行）：
+
+```bash
+source install/setup.bash
+ros2 launch ros2_learning_bringup robot_arm_composed_launch.py &
+ros2 lifecycle set /robot_arm_1 configure
+ros2 lifecycle set /robot_arm_1 activate
+ros2 component list
+```
+
+`ros2 component list` 会显示 `/robot_arm_1` 和 `/robot_arm_monitor` 都挂在同一个 `/robot_arm_container` 进程下——这就是组件化和普通 `ros2 launch`（各自独立进程）的直观区别。生命周期节点被组合进容器后不再触发 `OnProcessStart` 这类"进程启动"事件，所以这里改成手动驱动状态机，而不是像 `robot_arm_launch.py` 那样自动 `configure → activate`。
+
 快速运行脚本：
 
 ```bash
@@ -235,6 +253,7 @@ ros2 service call /arm1/emergency_stop example_interfaces/srv/SetBool "{data: tr
 ./run_demo.sh service
 ./run_demo.sh robot_arm
 ./run_demo.sh gazebo_arm
+./run_demo.sh robot_arm_composed
 ```
 
 Gazebo 仿真示例（无头模式，容器/Codespaces 里没有显示器，只能通过话题观察，看不到 3D 画面）：

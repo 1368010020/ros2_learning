@@ -121,6 +121,26 @@ ros2 topic pub --once /elbow_joint/cmd_pos std_msgs/msg/Float64 "{data: -0.5}"
 
 关节会在重力、惯量、阻尼、`<limit>` 关节限位的共同作用下逐渐逼近目标角度——这一步和 `robot_arm_node` demo 的本质区别：这里的 `position`/`velocity` 数值来自真实物理求解，不是代码里手写的模拟公式。
 
+组件化（Composable Nodes）示例——把 `robot_arm_node` 和 `robot_arm_monitor` 作为动态加载的组件放进同一个进程，而不是各自 `ros2 run` 成两个独立进程：
+
+```bash
+source install/setup.bash
+ros2 launch ros2_learning_bringup robot_arm_composed_launch.py &
+ros2 lifecycle set /robot_arm_1 configure
+ros2 lifecycle set /robot_arm_1 activate
+```
+
+用 `ros2 component list` 看两个节点是不是真的挂在同一个容器进程下：
+
+```bash
+ros2 component list
+# /robot_arm_container
+#   1  /robot_arm_1
+#   2  /robot_arm_monitor
+```
+
+注意这里的 `configure`/`activate` 是手动敲的，不像 `robot_arm_launch.py` 那样自动完成——组件是被加载进已经在跑的容器进程，没有"进程启动"这个事件可以挂 launch 里的自动状态机钩子。
+
 快速运行脚本：
 
 ```bash
@@ -129,6 +149,7 @@ ros2 topic pub --once /elbow_joint/cmd_pos std_msgs/msg/Float64 "{data: -0.5}"
 ./run_demo.sh robot_arm
 ./run_demo.sh robot_arm_monitor
 ./run_demo.sh gazebo_arm
+./run_demo.sh robot_arm_composed
 ```
 
 ## 推荐学习资料

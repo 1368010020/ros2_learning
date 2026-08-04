@@ -13,6 +13,7 @@
   <depend>lifecycle_msgs</depend>
   <depend>diagnostic_updater</depend>
   <depend>diagnostic_msgs</depend>
+  <depend>rclcpp_components</depend>
   <depend>std_msgs</depend>
   <depend>example_interfaces</depend>
   <depend>ros2_learning_interfaces</depend>
