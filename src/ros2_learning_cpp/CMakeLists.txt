@@ -23,6 +23,7 @@ add_executable(service_client src/service_client.cpp)
 ament_target_dependencies(service_client rclcpp example_interfaces)
 
 add_executable(robot_arm_node src/robot_arm_node.cpp)
+target_include_directories(robot_arm_node PRIVATE include)
 ament_target_dependencies(robot_arm_node
   rclcpp
   rclcpp_action
@@ -48,5 +49,16 @@ install(TARGETS
   robot_arm_client
   DESTINATION lib/${PROJECT_NAME}
 )
+
+install(DIRECTORY include/
+  DESTINATION include
+)
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+
+  ament_add_gtest(test_arm_motion test/test_arm_motion.cpp)
+  target_include_directories(test_arm_motion PRIVATE include)
+endif()
 
 ament_package()

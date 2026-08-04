@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -16,12 +15,15 @@
 #include "ros2_learning_interfaces/msg/arm_warning.hpp"
 #include "ros2_learning_interfaces/action/move_arm.hpp"
 #include "example_interfaces/srv/set_bool.hpp"
+#include "ros2_learning_cpp/arm_motion.hpp"
 
 using namespace std::chrono_literals;
 using ros2_learning_interfaces::msg::ArmStatus;
 using ros2_learning_interfaces::msg::ArmWarning;
 using MoveArm = ros2_learning_interfaces::action::MoveArm;
 using GoalHandleMoveArm = rclcpp_action::ServerGoalHandle<MoveArm>;
+using ros2_learning_cpp::has_reached_target;
+using ros2_learning_cpp::step_toward;
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
 
 namespace
@@ -229,10 +231,10 @@ private:
           result->message = "Canceled by client";
           result->final_position = position_;
           canceled = true;
-        } else if (position_ == target) {
+        } else if (has_reached_target(position_, target)) {
           reached = true;
         } else {
-          position_ += std::clamp(target - position_, -kStepSize, kStepSize);
+          position_ = step_toward(position_, target, kStepSize);
           load_ = 10 + std::abs(position_) / 20;
         }
         current_position = position_;
